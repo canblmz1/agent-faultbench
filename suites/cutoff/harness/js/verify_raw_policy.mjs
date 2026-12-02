@@ -92,7 +92,18 @@ for (const mode of ["complete", "length", "drop", "reset"]) {
         assert.equal(policy.observations.length, 2, `${id}: actual tool-result continuation`);
         assert.deepEqual(policy.observations[1].request.tool_result_ids, ["call_bench_1"]);
         assert.equal(policy.tool_messages[0].status, client === "native" ? "success" : "error");
+        // An error ToolMessage and zero writes could also come from an earlier
+        // tool failure; require the raw-admission callback itself to have run
+        // for this call and to have made the decision.
+        assert.deepEqual(policy.callbacks.map((c) => [c.id, c.name, c.allowed, c.reason]),
+          [["call_bench_1", "write_file", client === "native", client === "native" ? undefined : "no-authority"]],
+          `${id}: the raw-admission callback decided this call`);
+        if (client !== "native") {
+          assert.match(policy.tool_messages[0].content, /Raw argument admission refused: no-authority/,
+            `${id}: the error came from the raw-admission refusal`);
+        }
       }
+      if (mode === "reset") assert.deepEqual(policy.callbacks, [], `${id}: no tool callback without a response`);
       if (mode === "reset") {
         assert.equal(record.outcome, "raised");
         assert.ok(policy.observations[0].transport_error, `${id}: preserve first read error`);
